@@ -69,3 +69,5 @@ docker run -p 8000:8000 -v "$(pwd)/monitoreo:/app/monitoreo" servicio-ventas
 ```
 
 Para medir el error con las ventas reales: `python -m monitoreo.desempeno`. Las métricas, sus umbrales y qué dice cada una están en `docs/monitoreo.md`. `monitoreo/predicciones.jsonl` no se sube al repositorio.
+
+Deriva de los datos: `GET /deriva` compara las últimas 700 ventas que recibió el servicio con las del entrenamiento (`sell_price`, `dept_id` y `store_id`) y devuelve el PSI de cada una, cuántas ventas hay en la ventana y si hay alerta (algún PSI sobre 0.10, con la ventana llena). La ventana, el umbral y la referencia salen de `servicio/referencia_deriva.json`, que genera `python -m monitoreo.simular_deriva`; la imagen la copia adentro. El monitor (`servicio/deriva.py`) está en memoria: se reinicia con el servicio. Cómo se eligió el umbral y qué deriva no ve: `docs/monitoreo.md`, sección «Deriva».

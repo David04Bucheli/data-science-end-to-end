@@ -8,6 +8,8 @@ RUN pip install --no-cache-dir -r servicio/requirements.txt
 
 COPY modelado/pipeline_proyecto.py modelado/pipeline_proyecto.py
 COPY servicio/api.py servicio/api.py
+COPY servicio/deriva.py servicio/deriva.py
+COPY servicio/referencia_deriva.json servicio/referencia_deriva.json
 COPY servicio/modelo.joblib servicio/modelo.joblib
 COPY servicio/modelo_version.txt servicio/modelo_version.txt
 

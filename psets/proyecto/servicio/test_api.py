@@ -9,6 +9,7 @@ from sklearn.pipeline import Pipeline
 from modelado.pipeline_proyecto import COLUMNAS_ENTRADA, OBJETIVO, agregar_features, construir_preparacion
 from servicio import api
 from servicio.api import app, cargar_modelo
+from servicio.deriva import MonitorDeDeriva, cargar_referencia
 
 
 @pytest.fixture
@@ -158,3 +159,96 @@ def test_un_error_del_modelo_cuenta_como_error_de_servidor(cliente):
     resumen = sin_excepcion.get("/metricas").json()
     assert resumen["errores_servidor"] == 1
     assert resumen["errores_validacion"] == 0
+
+
+@pytest.fixture
+def monitor(monkeypatch):
+    """Un monitor de deriva con la referencia real y una ventana corta (100 ventas): las pruebas no esperan 700 peticiones."""
+    nuevo = MonitorDeDeriva(cargar_referencia(), ventana=100)
+    monkeypatch.setattr("servicio.api.monitor_deriva", nuevo)
+    return nuevo
+
+
+def elegir(proporciones, u):
+    """La posicion donde la proporcion acumulada llega a u (0 a 1)."""
+    acumulada = 0.0
+    for posicion, proporcion in enumerate(proporciones):
+        acumulada += proporcion
+        if u <= acumulada:
+            return posicion
+    return len(proporciones) - 1
+
+
+def ventas_como_la_referencia(n):
+    """n ventas con la distribucion del entrenamiento (servicio/referencia_deriva.json), sin azar:
+    cada feature recorre sus casillas en la proporcion de la referencia."""
+    features = cargar_referencia()["features"]
+    precio, dept, tienda = features["sell_price"], features["dept_id"], features["store_id"]
+    cortes = precio["cortes"]
+    representantes = [cortes[0] - 0.5] + [(a + b) / 2 for a, b in zip(cortes, cortes[1:])] + [cortes[-1] + 1]
+    ventas = []
+    for i in range(n):
+        u1, u2, u3 = (((i + 0.5) * paso) % 1 for paso in (0.6180339887, 0.7548776662, 0.5698402910))
+        ventas.append({
+            **VENTA_VALIDA,
+            "sell_price": representantes[elegir(precio["proporciones"], u1)],
+            "dept_id": dept["categorias"][elegir(dept["proporciones"], u2)],
+            "store_id": tienda["categorias"][elegir(tienda["proporciones"], u3)],
+        })
+    return ventas
+
+
+def ventas_lejos_de_la_referencia(n):
+    """n ventas todas del producto mas caro, del departamento mas chico y de una sola tienda."""
+    return [{**VENTA_VALIDA, "sell_price": 60.0, "dept_id": "HOBBIES_2", "store_id": "WI_3"} for _ in range(n)]
+
+
+def enviar(cliente, ventas):
+    for venta in ventas:
+        assert cliente.post("/prediccion", json=venta).status_code == 200
+
+
+def test_deriva_sin_ventas_no_dice_nada(cliente, monitor):
+    estado = cliente.get("/deriva").json()
+    assert estado["ventas_en_ventana"] == 0
+    assert estado["psi"] == {}
+    assert estado["alerta"] is False
+
+
+def test_ventas_parecidas_a_la_referencia_no_encienden_la_alerta(cliente, monitor):
+    enviar(cliente, ventas_como_la_referencia(100))
+    estado = cliente.get("/deriva").json()
+    assert estado["ventas_en_ventana"] == 100
+    assert set(estado["psi"]) == {"sell_price", "dept_id", "store_id"}
+    assert max(estado["psi"].values()) < estado["umbral"]
+    assert estado["alerta"] is False
+
+
+def test_una_ventana_alejada_de_la_referencia_enciende_la_alerta(cliente, monitor):
+    enviar(cliente, ventas_lejos_de_la_referencia(100))
+    estado = cliente.get("/deriva").json()
+    assert estado["alerta"] is True
+    assert all(psi > estado["umbral"] for psi in estado["psi"].values())
+
+
+def test_la_alerta_espera_a_que_la_ventana_este_llena(cliente, monitor):
+    enviar(cliente, ventas_lejos_de_la_referencia(99))
+    estado = cliente.get("/deriva").json()
+    assert estado["psi"]["store_id"] > estado["umbral"]  # el PSI ya esta alto...
+    assert estado["alerta"] is False                      # ...pero 99 ventas todavia no son una ventana
+    enviar(cliente, ventas_lejos_de_la_referencia(1))
+    assert cliente.get("/deriva").json()["alerta"] is True
+
+
+def test_la_ventana_olvida_las_ventas_viejas(cliente, monitor):
+    enviar(cliente, ventas_lejos_de_la_referencia(100))
+    assert cliente.get("/deriva").json()["alerta"] is True
+    enviar(cliente, ventas_como_la_referencia(100))
+    estado = cliente.get("/deriva").json()
+    assert estado["ventas_en_ventana"] == 100
+    assert estado["alerta"] is False
+
+
+def test_una_peticion_invalida_no_entra_a_la_ventana_de_deriva(cliente, monitor):
+    cliente.post("/prediccion", json={**VENTA_VALIDA, "wday": 9})
+    assert cliente.get("/deriva").json()["ventas_en_ventana"] == 0

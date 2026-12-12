@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 
 # las features se calculan con las mismas funciones del entrenamiento
 from modelado.pipeline_proyecto import COLUMNAS_ENTRADA, agregar_features
+from servicio.deriva import MonitorDeDeriva, cargar_referencia
 
 CARPETA = Path(__file__).parent
 RUTA_MODELO = Path(os.environ.get("RUTA_MODELO", CARPETA / "modelo.joblib"))
@@ -65,6 +66,9 @@ class Metricas:
 
 
 metricas = Metricas()
+
+# la ventana, el umbral y la distribucion de entrenamiento salen de servicio/referencia_deriva.json
+monitor_deriva = MonitorDeDeriva(cargar_referencia())
 
 
 @app.middleware("http")
@@ -126,6 +130,11 @@ def ver_metricas():
     return metricas.resumen()
 
 
+@app.get("/deriva")
+def ver_deriva():
+    return monitor_deriva.estado()
+
+
 def guardar_prediccion(registro):
     RUTA_REGISTRO.parent.mkdir(parents=True, exist_ok=True)
     with open(RUTA_REGISTRO, "a", encoding="utf-8") as archivo:
@@ -149,6 +158,7 @@ def prediccion(venta: Venta, modelo=Depends(cargar_modelo)):
     }])
     X = agregar_features(fila)[COLUMNAS_ENTRADA]
     unidades = round(max(float(modelo.predict(X)[0]), 0.0), 3)  # no hay ventas negativas
+    monitor_deriva.registrar(venta.model_dump())
     id_prediccion = uuid.uuid4().hex
     # con el id, el momento, la version, la entrada y la salida se puede unir despues
     # con las ventas reales y medir el error por periodo y por version

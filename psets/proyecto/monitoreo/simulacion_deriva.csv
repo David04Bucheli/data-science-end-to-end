@@ -1,0 +1,7 @@
+caso,tipo,psi_sell_price,psi_dept_id,psi_store_id,psi_max_maximo,rmse,costo_negocio,alerta_0.05,alerta_0.10,alerta_0.15,alerta_0.20,alerta_0.25
+Normal (sin cambios),normal,0.0162,0.0087,0.0132,0.0446,2.8703,2.6057,0.0,0.0,0.0,0.0,0.0
+Datos: los precios suben 20%,datos,0.1513,0.0088,0.0135,0.2245,2.9504,2.6618,1.0,0.97,0.485,0.045,0.0
+Datos: las tiendas de CA pasan de 40% a 67% de las ventas,datos,0.0163,0.0088,0.3013,0.4244,2.938,2.6788,1.0,1.0,1.0,1.0,0.87
+Datos: 30% de las ventas son de productos que el modelo no conoce,datos,0.0167,0.0082,0.0135,0.0464,2.9752,2.788,0.0,0.0,0.0,0.0,0.0
+Concepto: la demanda sube 30% (una promocion),concepto,0.0161,0.0084,0.0124,0.0441,3.7596,3.6278,0.0,0.0,0.0,0.0,0.0
+Concepto: los dias SNAP venden 30% mas,concepto,0.0154,0.0082,0.0125,0.067,3.1193,2.9469,0.01,0.0,0.0,0.0,0.0
